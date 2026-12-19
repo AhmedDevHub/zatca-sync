@@ -111,6 +111,19 @@
         '</div>';
     }).join('') + '</div>';
   }
+  /* the bottom bar is outside the re-rendered area, so it is updated on its own */
+  function updateCount() {
+    var el = document.querySelector('.actionbar .count');
+    if (!el) return;
+    var co = S.active();
+    var docs = (co && co.docs) ? co.docs : [];
+    var reading = queue.filter(function (q) { return q.status === 'reading'; }).length;
+    var ready = docs.filter(function (d) { return d.status !== 'failed'; }).length;
+    var isEn = window.ZI18N && window.ZI18N.lang() === 'en';
+    el.textContent = isEn
+      ? ready + ' of ' + (docs.length + reading) + ' ready'
+      : ready + ' من ' + (docs.length + reading) + ' جاهزة';
+  }
   var qTicker = null;
   function queueTicker() {
     var anyDownload = queue.some(function (q) { return q.status === 'reading' && q.stage === 'download'; });
@@ -136,6 +149,7 @@
     var q = document.getElementById('doc-queue');
     if (q && window.ZI18N) window.ZI18N.apply(q);
     queueTicker();
+    updateCount();
   }
 
   function docCards(co) {
