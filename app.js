@@ -255,13 +255,7 @@
           '<span class="track"></span><span>الرقم الضريبي للفرع مختلف عن الشركة بشكل مقصود</span></label>' +
           '<div class="meta-line"><span class="chip">' + icon('info', 12) + '<span class="txt">اتركه مغلقًا ليطابق رقم الشركة تلقائيًا</span></span></div></div>' +
       '</div></div>';
-    var hours = '<div class="section"><div class="section-head"><span class="section-num">2</span>' +
-      '<div><div class="section-title">ساعات العمل</div><div class="section-sub">صيغة 24 ساعة، مثل 09:00</div></div></div>' +
-      '<div class="form-grid">' + F('workStart') + F('workEnd') + F('inventoryDayEnd') + '</div></div>';
-    var contact = '<div class="section"><div class="section-head"><span class="section-num">3</span>' +
-      '<div><div class="section-title">التواصل</div></div></div><div class="form-grid">' +
-      F('phone', 'الهاتف', { placeholder: '05xxxxxxxx' }) + '</div></div>';
-    var addr = '<div class="section"><div class="section-head"><span class="section-num">4</span>' +
+    var addr = '<div class="section"><div class="section-head"><span class="section-num">2</span>' +
       '<div><div class="section-title">العنوان الوطني</div><div class="section-sub">لكل فرع عنوانه الوطني المستقل</div></div></div>' +
       '<div class="form-grid">' +
         fieldHtml({ scope: 'branch', branchId: b.id, key: 'shortAddress', label: 'العنوان المختصر', value: b.shortAddress || '', ltr: true, placeholder: 'RRAA1234', chip: statusChip(co, 'shortAddress', b.shortAddress, 'branch', b) }) +
@@ -271,14 +265,11 @@
         F('secondaryNumber', 'الرقم الفرعي', { placeholder: '5678' }) + F('city', 'المدينة', { placeholder: 'الرياض' }) +
         F('district', 'الحي', { placeholder: 'حي العليا' }) +
       '</div></div>';
-    var extra = '<div class="section"><div class="section-head"><span class="section-num">5</span>' +
+    var extra = '<div class="section"><div class="section-head"><span class="section-num">3</span>' +
       '<div><div class="section-title">بيانات إضافية</div></div></div><div class="form-grid">' +
-        F('crNumber') + F('lat', 'خط العرض', { placeholder: '24.7136' }) + F('lng', 'خط الطول', { placeholder: '46.6753' }) +
-        F('ordersApp', 'تطبيق عارض الطلبات') +
-        F('invoiceTop', 'أعلى الفاتورة', { wide: true, textarea: true }) +
-        F('invoiceBottom', 'أسفل الفاتورة', { wide: true, textarea: true }) +
+        F('crNumber') +
       '</div></div>';
-    return tax + hours + contact + addr + extra;
+    return tax + addr + extra;
   }
 
   function branchCard(co, b, i) {

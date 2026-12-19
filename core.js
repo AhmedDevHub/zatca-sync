@@ -26,10 +26,6 @@
     { k: 'taxGroup', label: 'مجموعة ضريبية', type: 'text' },
     { k: 'branchTaxRegName', label: 'اسم التسجيل الضريبي للفرع', type: 'text' },
     { k: 'branchVatNumber', label: 'الرقم الضريبي للفرع', type: 'vat', ltr: true },
-    { k: 'workStart', label: 'بداية العمل', type: 'time', ltr: true },
-    { k: 'workEnd', label: 'نهاية العمل', type: 'time', ltr: true },
-    { k: 'inventoryDayEnd', label: 'نهاية يوم المخزون', type: 'time', ltr: true },
-    { k: 'phone', label: 'الهاتف', type: 'phone', ltr: true },
     { k: 'address', label: 'العنوان', type: 'text' },
     { k: 'street', label: 'اسم الشارع', type: 'text' },
     { k: 'buildingNumber', label: 'رقم المبنى', type: 'building', ltr: true },
@@ -38,11 +34,6 @@
     { k: 'district', label: 'الحي', type: 'text' },
     { k: 'postalCode', label: 'الرمز البريدي', type: 'postal', ltr: true },
     { k: 'crNumber', label: 'رقم السجل التجاري', type: 'cr', ltr: true },
-    { k: 'lat', label: 'خط العرض', type: 'lat', ltr: true },
-    { k: 'lng', label: 'خط الطول', type: 'lng', ltr: true },
-    { k: 'ordersApp', label: 'تطبيق عارض الطلبات', type: 'text' },
-    { k: 'invoiceTop', label: 'أعلى الفاتورة', type: 'text' },
-    { k: 'invoiceBottom', label: 'أسفل الفاتورة', type: 'text' }
   ];
 
   /* ------------- validation ------------- */

@@ -774,8 +774,7 @@
       vatNumber: function (v) { return /^3\d{13}3$/.test(v.replace(/\D/g, '')); },
       crNumber: function (v) { return /^\d{10}$/.test(v.replace(/\D/g, '')); },
       postalCode: function (v) { return /^\d{5}$/.test(v.replace(/\D/g, '')); },
-      shortAddress: function (v) { return /^[A-Z]{4}\d{4}$/.test(v.replace(/\s/g, '').toUpperCase()); },
-      phone: function (v) { return /^0\d{8,9}$/.test(v.replace(/\D/g, '')); }
+      shortAddress: function (v) { return /^[A-Z]{4}\d{4}$/.test(v.replace(/\s/g, '').toUpperCase()); }
     };
     function ocrNameOk(v) {
       if (!v || v.length < 8 || v.length > 70) return false;
