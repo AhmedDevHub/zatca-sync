@@ -3,7 +3,7 @@
   'use strict';
 
   var P = {
-    logo: '<path d="M5 7h14L5 17h14" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" fill="none"/>',
+    logo: '<path d="M7 3.2h6.2L18 7.9V20a.8.8 0 01-.8.8H7a.8.8 0 01-.8-.8V4a.8.8 0 01.8-.8z" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linejoin="round"/><path d="M13 3.4V8.2h4.6" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linejoin="round"/><path d="M9.4 12.4h5.4M9.4 15.8h3.6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>',
     plus: '<path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
     check: '<path d="M4.5 12.5l5 5 10-11" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" fill="none"/>',
     chevron: '<path d="M9 6l6 6-6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/>',
