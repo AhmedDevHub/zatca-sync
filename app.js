@@ -14,17 +14,16 @@
   function headerHtml() {
     var isEn = window.ZI18N && window.ZI18N.lang() === 'en';
     var langBtn = '<button class="btn btn-ghost btn-icon lang-btn" data-action="lang" title="' + (isEn ? 'العربية' : 'English') + '" aria-label="' + (isEn ? 'العربية' : 'English') + '">' + (isEn ? 'ع' : 'EN') + '</button>';
-    var themeBtn = '<button class="btn btn-ghost btn-icon" data-action="theme" title="الوضع الداكن" aria-label="الوضع الداكن">' + icon('moon', 19) + '</button>';
-    var installBtn = '<button class="btn btn-ghost btn-icon" data-action="install" title="تثبيت التطبيق" aria-label="تثبيت التطبيق">' + icon('install', 19) + '</button>';
+    var themeBtn = '<button class="btn btn-ghost btn-icon" data-action="theme" title="' + (isEn ? 'Dark mode' : 'الوضع الداكن') + '" aria-label="' + (isEn ? 'Dark mode' : 'الوضع الداكن') + '">' + icon('moon', 18) + '</button>';
+    var installBtn = '<button class="btn btn-ghost btn-icon" data-action="install" title="' + (isEn ? 'Install app' : 'تثبيت التطبيق') + '" aria-label="' + (isEn ? 'Install app' : 'تثبيت التطبيق') + '">' + icon('install', 18) + '</button>';
+    var aboutBtn = '<button class="btn btn-ghost btn-icon" data-action="about" title="' + (isEn ? 'About' : 'عن الأداة') + '" aria-label="' + (isEn ? 'About' : 'عن الأداة') + '">' + icon('info', 18) + '</button>';
     return '<header class="topbar"><div class="topbar-inner">' +
       '<a class="brand" href="#/">' +
-        '<span class="brand-mark">' + icon('logo', 20) + '</span>' +
-        '<span class="brand-text"><span class="brand-name">ZATCA sync</span><span class="brand-sub">فحص وتصدير بيانات فودكس</span></span>' +
+        '<span class="brand-mark">' + icon('logo', 18) + '</span>' +
+        '<span class="brand-text"><span class="brand-name">ZATCA sync</span></span>' +
       '</a>' +
-      '<div class="topbar-spacer"></div>' +
-      '<div class="topbar-actions">' + langBtn + themeBtn + installBtn +
-        '<button class="btn btn-ghost btn-icon" data-action="about" title="عن الأداة" aria-label="عن الأداة">' + icon('info', 19) + '</button>' +
-      '</div>' +
+      '<span class="flow-tag">' + (isEn ? 'PDF · image → .xlsx' : 'PDF · صورة → .xlsx') + '</span>' +
+      '<div class="topbar-actions">' + langBtn + themeBtn + installBtn + aboutBtn + '</div>' +
     '</div></header>';
   }
 
@@ -118,31 +117,39 @@
 
   function docCards(co) {
     var docs = co.docs || [];
+    var isEn = window.ZI18N && window.ZI18N.lang() === 'en';
     if (!docs.length) return '';
     return '<div class="stack" style="margin-top:14px">' + docs.map(function (d) {
       var src = memPreviews[d.id] || d.preview;
       var thumb = d.kind === 'image' && src
         ? '<div class="doc-thumb"><img src="' + src + '" alt=""></div>'
         : '<div class="doc-thumb">' + icon(d.kind === 'image' ? 'image' : 'doc', 20) + '</div>';
-      var badge = d.status === 'failed' ? '<span class="pill err">تعذرت القراءة</span>'
-        : d.status === 'image' ? '<span class="pill warn">صورة</span>'
-        : d.status === 'empty' ? '<span class="pill warn">لا قيم</span>'
-        : '<span class="pill ok">' + (d.candidates || []).length + ' قيمة</span>';
-      return '<div class="doc-card">' + thumb +
-        '<div class="grow" style="min-width:0">' +
-          '<div class="row" style="gap:8px;flex-wrap:wrap"><span class="doc-name">' + esc(d.name) + '</span>' +
-            (d.ocr ? '<span class="pill warn">OCR</span>' : '') + (d.pipeline === 'pdf' ? '<span class="pill">PDF</span>' : '') + badge + '</div>' +
-          '<div class="doc-meta">' + esc(d.typeLabel) + ' · ' + Math.max(1, Math.round(d.size / 1024)) + ' كيلوبايت</div>' +
-          (d.message ? '<div class="doc-msg">' + esc(d.message) + '</div>' : '') +
-          ((d.warnings && d.warnings.length) ? '<div class="doc-msg">' + esc(d.warnings.join(' · ')) + '</div>' : '') +
-          '<div class="row" style="gap:6px;flex-wrap:wrap;margin-top:6px">' +
-            (d.kind === 'image' ? '<button class="btn btn-sm btn-ghost" data-preview-doc="' + d.id + '">' + icon('image', 14) + (d.pipeline === 'pdf' ? ' عرض المستند' : ' عرض الصورة') + '</button>' : '') +
-            '<button class="btn btn-sm btn-ghost" data-review="' + d.id + '">' + icon('doc', 14) + ' مراجعة بجانب المستند</button>' +
-            (d.text ? '<button class="btn btn-sm btn-ghost" data-doc-text="' + d.id + '">' + icon('doc', 14) + ' النص المقروء</button>' : '') +
+      var failed = d.status === 'failed';
+      var readOk = !failed && (d.status === 'ok' || (d.candidates || []).length > 0);
+      var statusIcon = readOk ? 'check' : 'alert';
+      var statusTone = failed ? ' err' : (readOk ? '' : ' warn');
+      var msg = failed
+        ? (d.message || (isEn ? 'Could not read this document.' : 'تعذرت قراءة هذا المستند.'))
+        : ((d.warnings && d.warnings.length) ? d.warnings.join(' · ')
+          : (d.message || ((d.candidates || []).length + (isEn ? ' values found' : ' قيمة مقروءة') + (d.ocr ? ' · OCR' : ''))));
+      var kb = Math.max(1, Math.round(d.size / 1024));
+      return '<div class="doc-card">' +
+        '<div class="doc-main">' + thumb +
+          '<div class="grow" style="min-width:0">' +
+            '<div class="doc-name">' + esc(d.name) + '</div>' +
+            '<div class="doc-size">' + kb + ' KB · ' + esc(isEn ? (d.kind === 'image' ? 'Image' : 'PDF') : d.typeLabel) + '</div>' +
           '</div>' +
-          (d.text ? '<div class="doc-text" data-doc-text-box="' + d.id + '" hidden>' + esc(d.text) + '</div>' : '') +
+          '<button class="doc-x" data-del-doc="' + d.id + '" title="' + (isEn ? 'Remove' : 'إزالة') + '" aria-label="' + (isEn ? 'Remove' : 'إزالة') + '">' + icon('x', 18) + '</button>' +
         '</div>' +
-        '<button class="btn btn-ghost btn-icon" data-del-doc="' + d.id + '" title="حذف المستند">' + icon('trash', 16) + '</button>' +
+        '<div class="doc-status">' +
+          '<span class="msg' + statusTone + '">' + icon(statusIcon, 15) + '<span>' + esc(msg) + '</span></span>' +
+          '<button class="pill-btn" data-review="' + d.id + '">' + icon('doc', 15) + (isEn ? 'Review' : 'مراجعة') + '</button>' +
+        '</div>' +
+        ((d.kind === 'image' || d.text) ? '<div class="doc-tools">' +
+          (d.kind === 'image' ? '<button class="btn btn-sm btn-ghost" data-preview-doc="' + d.id + '">' + icon('image', 14) + (d.pipeline === 'pdf' ? (isEn ? ' View document' : ' عرض المستند') : (isEn ? ' View image' : ' عرض الصورة')) + '</button>' : '') +
+          (d.text ? '<button class="btn btn-sm btn-ghost" data-doc-text="' + d.id + '">' + icon('doc', 14) + (isEn ? ' Read text' : ' النص المقروء') + '</button>' : '') +
+        '</div>' : '') +
+        (d.text ? '<div class="doc-text" data-doc-text-box="' + d.id + '" hidden>' + esc(d.text) + '</div>' : '') +
       '</div>';
     }).join('') + '</div>';
   }
@@ -191,25 +198,18 @@
   }
 
   function docsBlock(co) {
-    var docs = co.docs || [];
-    var pending = docs.reduce(function (n, d) {
-      return n + (d.candidates || []).filter(function (c) { return !c.applied && !c.dismissed; }).length;
-    }, 0);
-    return '<section class="card drop-card" id="docs">' +
-      '<div class="card-head"><div><div class="card-title">المستندات</div>' +
-        '<div class="card-hint">ارفع شهادة السجل التجاري وشهادة الضريبة وإثبات العنوان الوطني أو صورة شاشة فودكس. تُقرأ داخل جهازك ولا تُرسل لأي مكان.</div></div>' +
-        '<span class="pill ' + (pending ? 'warn' : 'neutral') + '">' + (pending ? pending + ' اقتراح بانتظارك' : 'لا اقتراحات') + '</span>' +
-      '</div>' +
-      '<div class="card-body">' +
+    var isEn = window.ZI18N && window.ZI18N.lang() === 'en';
+    return '<section class="drop-card" id="docs">' +
         '<div class="dropzone" id="dropzone">' +
-          '<div class="dz-icon">' + icon('upload', 22) + '</div>' +
-          '<div class="dz-title">اسحب الملفات هنا أو اخترها من جهازك</div>' +
-          '<div class="dz-sub">PDF أو صورة · حتى 20 ميجابايت للملف · أو أفلت الملفات في أي مكان في الصفحة</div>' +
-          '<button class="btn btn-primary" data-action="pick-files">' + icon('plus', 16) + ' اختيار ملفات</button>' +
+          '<div class="dz-circle">' + icon('upload', 24) + '</div>' +
+          '<div class="dz-title">' + (isEn ? 'Add documents' : 'أضف المستندات') + '</div>' +
+          '<div class="dz-sub">' + (isEn
+            ? 'PDF, JPG, PNG or WEBP<span class="sep">·</span>up to 20 MB<span class="sep">·</span>several at once'
+            : 'PDF أو صورة<span class="sep">·</span>حتى 20 ميجابايت<span class="sep">·</span>عدة ملفات معًا') + '</div>' +
           '<input type="file" id="file-input" accept="application/pdf,image/*" multiple hidden>' +
         '</div>' +
         queueHtml() + docCards(co) + suggestionsBlock(co) +
-      '</div></section>';
+      '</section>';
   }
 
   /* ---------------- data block ---------------- */
@@ -353,26 +353,38 @@
     var st = stats(co);
     var n = issueCount(co);
 
+    var isEn = window.ZI18N && window.ZI18N.lang() === 'en';
     var head = '<div class="page-head work-head">' +
       '<div style="min-width:0">' +
-        '<h1 class="page-title">' + esc(co.name || 'شركة بدون اسم') + '</h1>' +
+        '<h2 class="company-line">' + esc(co.name || (isEn ? 'Untitled company' : 'شركة بدون اسم')) + '</h2>' +
         '<div class="page-sub">' +
-          (co.general && co.general.vatNumber ? 'الرقم الضريبي ' + esc(co.general.vatNumber) + ' · ' : '') +
-          (co.branches.length || 0) + ' فرع · ' + Math.round(st.all.pct * 100) + '% مكتمل</div>' +
+          (co.general && co.general.vatNumber ? (isEn ? 'VAT ' : 'الرقم الضريبي ') + esc(co.general.vatNumber) + ' · ' : '') +
+          co.branches.length + (isEn ? (co.branches.length === 1 ? ' branch · ' : ' branches · ') : ' فرع · ') + Math.round(st.all.pct * 100) + '%</div>' +
       '</div>' +
       '<div class="row" style="gap:8px">' +
-        '<span class="pill ' + (n.errs ? 'err' : 'ok') + '">' + (n.errs ? n.errs + ' خطأ' : 'سليم') + '</span>' +
-        '<button class="btn" data-action="rename-company">' + icon('edit', 16) + '<span class="hide-sm">تعديل الاسم</span></button>' +
+        '<span class="pill ' + (n.errs ? 'err' : 'ok') + '">' + (n.errs ? n.errs + (isEn ? ' errors' : ' خطأ') : (isEn ? 'Valid' : 'سليم')) + '</span>' +
+        '<button class="btn btn-sm" data-action="rename-company">' + icon('edit', 15) + '<span class="hide-sm">' + (isEn ? 'Rename' : 'تعديل الاسم') + '</span></button>' +
       '</div>' +
     '</div>';
 
+    var hero = '<section class="hero">' +
+      '<h1>' + (isEn ? 'Company papers in,<br>Excel sheet out.' : 'مستندات الشركة داخلة،<br>وملف الإكسل خارج.') + '</h1>' +
+      '<p>' + (isEn
+        ? 'Add the commercial registration, VAT and national address certificates, or Foodics screenshots. Every value is read from the document itself, Arabic and English, and you check it before you download.'
+        : 'أضف شهادة السجل التجاري وشهادة الضريبة وإثبات العنوان الوطني، أو صور شاشات فودكس. تُقرأ كل قيمة من المستند نفسه، عربي وإنجليزي، وتراجعها قبل التنزيل.') + '</p>' +
+    '</section>';
+
+    var docsAll = (co.docs || []).length;
+    var docsReady = (co.docs || []).filter(function (d) { return d.status !== 'failed'; }).length;
     var bar = '<div class="actionbar"><div class="actionbar-inner">' +
-      '<span class="hint">' + Math.round(st.all.pct * 100) + '% مكتمل</span><span class="grow"></span>' +
-      '<a class="btn btn-ghost" href="#export">الملخص</a>' +
-      '<button class="btn btn-primary" data-action="export"' + (n.errs ? ' disabled' : '') + '>' + icon('download', 16) + ' تصدير Excel</button>' +
+      '<span class="count">' + docsReady + (isEn ? ' of ' + docsAll + ' ready' : ' من ' + docsAll + ' جاهزة') + '</span>' +
+      '<span class="grow"></span>' +
+      '<a class="btn btn-ghost" href="#export">' + (isEn ? 'Summary' : 'الملخص') + '</a>' +
+      '<button class="btn btn-primary" data-action="export"' + ((n.errs || !docsReady) ? ' disabled' : '') + '>' + icon('download', 16) + (isEn ? ' Download Excel' : ' تنزيل Excel') + '</button>' +
     '</div></div>';
 
-    app.innerHTML = headerHtml() + '<main class="main work">' + head + docsBlock(co) + generalBlock(co) + branchesBlock(co) + exportBlock(co) + '</main>' + bar + footerHtml();
+    var headOut = (co.docs && co.docs.length) ? head : '';
+    app.innerHTML = headerHtml() + '<main class="main work">' + hero + headOut + docsBlock(co) + generalBlock(co) + branchesBlock(co) + exportBlock(co) + '</main>' + bar + footerHtml();
 
     bindDocEvents(co);
     bindBranchDrag(co);
