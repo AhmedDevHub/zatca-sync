@@ -1,5 +1,5 @@
 /* ZATCA sync - offline shell */
-var VERSION = 'zatca-sync-5f6d0ac21f';
+var VERSION = 'zatca-sync-53bf3b1854';
 /* the document readers: big, immutable for a build, and needed on every scan.
    cached on first use (or warmed from the app) and then always served from here. */
 var VENDOR = [
@@ -9,6 +9,9 @@ var VENDOR = [
   'vendor/tesseract/tesseract-core-lstm.wasm.js',
   'vendor/tesseract/ara.traineddata.gz', 'vendor/tesseract/eng.traineddata.gz'
 ];
+/* the reader is ~12 MB. It must survive a redeploy: a new build only changes the
+   shell, never the reader, so the reader lives in its own cache with a stable name. */
+var VENDOR_CACHE = 'zatca-sync-vendor-1';
 var ROOT = new URL('./', self.location).pathname;
 var SHELL = [
   ROOT, ROOT + 'index.html', ROOT + 'app.css', ROOT + 'app.js', ROOT + 'core.js',
@@ -30,14 +33,14 @@ self.addEventListener('install', function (e) {
 self.addEventListener('activate', function (e) {
   e.waitUntil(
     caches.keys().then(function (keys) {
-      return Promise.all(keys.filter(function (k) { return k !== VERSION; }).map(function (k) { return caches.delete(k); }));
+      return Promise.all(keys.filter(function (k) { return k !== VERSION && k !== VENDOR_CACHE; }).map(function (k) { return caches.delete(k); }));
     }).then(function () { return self.clients.claim(); })
   );
 });
 
 /* keep the readers on the device: one fetch, then cache-first for this build */
 function warmReader() {
-  return caches.open(VERSION).then(function (c) {
+  return caches.open(VENDOR_CACHE).then(function (c) {
     return Promise.all(VENDOR.map(function (rel) {
       var u = ROOT + rel;
       return c.match(u).then(function (hit) {
@@ -61,14 +64,13 @@ self.addEventListener('fetch', function (e) {
   // pdf.js and tesseract never change within a build: serve them from the cache
   if (url.pathname.indexOf(ROOT + 'vendor/') === 0) {
     e.respondWith(
-      caches.match(req).then(function (hit) {
-        if (hit) return hit;
-        return fetch(req).then(function (res) {
-          if (res && res.status === 200) {
-            var copy = res.clone();
-            caches.open(VERSION).then(function (c) { c.put(req, copy); });
-          }
-          return res;
+      caches.open(VENDOR_CACHE).then(function (c) {
+        return c.match(req).then(function (hit) {
+          if (hit) return hit;
+          return fetch(req).then(function (res) {
+            if (res && res.status === 200) { var copy = res.clone(); c.put(req, copy); }
+            return res;
+          });
         });
       })
     );
