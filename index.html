@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ZATCA sync — فحص وتصدير بيانات فودكس</title>
+<meta name="description" content="أداة عربية لجمع بيانات الشركة والفروع (السجل التجاري، الرقم الضريبي، العنوان الوطني)، فحصها، وتصديرها في ملف Excel بنفس شكل بيانات فودكس.">
+<meta name="theme-color" content="#0B5F59">
+<meta name="color-scheme" content="light dark">
+<link rel="manifest" href="manifest.webmanifest?v=a80fe2febe">
+<link rel="icon" href="icons/favicon-32.png" sizes="32x32">
+<link rel="icon" href="icons/icon-192.png" sizes="192x192">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="ZATCA sync">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="stylesheet" href="app.css?v=a80fe2febe">
+<script>(function(){try{var l=localStorage.getItem("zatca-sync:lang")==="en"?"en":"ar";document.documentElement.lang=l;document.documentElement.dir=l==="en"?"ltr":"rtl";var t=localStorage.getItem("zatca-sync:theme");if(t!=="dark"&&t!=="light"){t=window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";}document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+</head>
+<body>
+<div id="app" class="app"></div>
+<div id="toasts" class="toasts" aria-live="polite"></div>
+<div id="modal-root"></div>
+<script src="xlsx.js?v=a80fe2febe"></script>
+<script src="core.js?v=a80fe2febe"></script>
+<script src="store.js?v=a80fe2febe"></script>
+<script src="ui.js?v=a80fe2febe"></script>
+<script src="i18n.js?v=a80fe2febe"></script>
+<script src="preprocess.js?v=a80fe2febe"></script>
+<script src="extract.js?v=a80fe2febe"></script>
+<script src="app.js?v=a80fe2febe"></script>
+</body>
+</html>
