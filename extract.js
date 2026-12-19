@@ -626,27 +626,330 @@
     }
     var cells = findCells(src, box, count);
     var bh = box.y1 - box.y0;
-    var row;
-    if (cells.length === count) {
-      // x from the rules, y from the ink: the detector's vertical range is padded
-      // to find the rules and would pull in the neighbouring row
-      row = { x0: cells[0].x0, x1: cells[cells.length - 1].x1, y0: box.y0 - bh * 0.35, y1: box.y1 + bh * 0.35 };
-    } else {
-      var total = box.x1 - box.x0;
-      var inx = total * 0.09;
-      row = { x0: box.x0 + inx, x1: box.x1 - inx, y0: box.y0, y1: box.y1 };
+    var total = box.x1 - box.x0;
+    var bh = box.y1 - box.y0;
+    var ranges = [];
+    if (cells.length >= count) {
+      // the same row is printed twice on this form (once per column), so the rules
+      // come back as two runs of boxes; the left-hand run is the one beside the
+      // label. Take the first `count` boxes and step inside the outer rules.
+      var cw = 0;
+      for (var ci = 0; ci < count; ci++) cw += cells[ci].x1 - cells[ci].x0;
+      cw = cw / count;
+      ranges.push([cells[0].x0 + cw * 0.35, cells[count - 1].x1 - cw * 0.35]);
     }
-    row = { x0: row.x0 + 1, x1: row.x1 - 1, y0: row.y0, y1: row.y1 };
-    var c = cropFrom(src, row, 1, scale || 8);
-    if (!c) return { text: '', conf: 0 };
-    c._params = { whitelist: whitelist };
-    var t = await ocrCanvas(c, null, '7');
-    var clean = String(t || '').replace(/[^0-9A-Za-z\u0600-\u06FF]/g, '');
+    // the word box hugs the ink, so this second range only pads it; both are read
+    // and the answer has to come back from more than one crop
+    var pad = Math.max(3, total * 0.03);
+    ranges.push([box.x0 - pad, box.x1 + pad]);
+    // The digit ink box ends above the bottom of every digit, so a crop that stops
+    // at the ink slices the digits off. Each range is read with the box extended
+    // below the ink by different amounts.
+    var variants = [[0.4, 1.4], [0.6, 1.0], [0.6, 1.4]];
+    var reads = [];
+    for (var ri = 0; ri < ranges.length; ri++) {
+      for (var vi = 0; vi < variants.length; vi++) {
+        var row = { x0: ranges[ri][0] + 1, x1: ranges[ri][1] - 1, y0: box.y0 - bh * variants[vi][0], y1: box.y1 + bh * variants[vi][1] };
+        var cv = cropFrom(src, row, 1, scale || 8);
+        if (!cv) continue;
+        cv._params = { whitelist: whitelist };
+        var t = String(await ocrCanvas(cv, null, '7') || '').replace(/[^0-9A-Za-z\u0600-\u06FF]/g, '');
+        if (t) reads.push(t);
+      }
+    }
     var confs = lastWords.map(function (x) { return x.confidence; });
-    var conf = confs.length ? confs.reduce(function (a, b) { return a + b; }, 0) / confs.length / 100 : 0;
-    return { text: clean, conf: conf, cells: cells.length };
+    var pageConf = confs.length ? confs.reduce(function (a, b) { return a + b; }, 0) / confs.length / 100 : 0;
+    if (!reads.length) return { text: '', conf: 0, cells: cells.length };
+    var tally = {};
+    reads.forEach(function (r) { tally[r] = (tally[r] || 0) + 1; });
+    var best = '', bestN = 0;
+    Object.keys(tally).forEach(function (r) {
+      if (tally[r] > bestN || (tally[r] === bestN && r.length === count && best.length !== count)) { best = r; bestN = tally[r]; }
+    });
+    // agreement is what makes a read trustworthy: one pass alone, on this form,
+    // turns a 4 into a 6
+    var conf = bestN >= 2 ? 0.95 : (bestN === 1 ? Math.min(0.7, Math.max(0.5, pageConf)) : 0);
+    return { text: best, conf: conf, cells: cells.length, votes: tally };
   }
 
+
+
+  /* Rows of printed cells, found from the geometry of the form itself. Every boxed
+     field on the national address proof is a row of squares: 4 for the building
+     number, 4 for the secondary number, 5 for the postal code, 8 for the short
+     address (four letters then four digits). So the rows are located by their cell
+     count and their order down the page instead of by a text window around a label,
+     which is what kept grabbing the neighbouring row. */
+  function rowBands(src) {
+    if (!src || !src.width) return [];
+    if (src._rowBands) return src._rowBands;
+    var W = src.width, H = src.height, x, y;
+    var d = src.getContext('2d').getImageData(0, 0, W, H).data;
+    var rowFrac = new Float32Array(H);
+    for (y = 0; y < H; y++) {
+      var n = 0;
+      for (x = 0; x < W; x++) { if (d[(y * W + x) * 4] < 205) n++; }
+      rowFrac[y] = n / W;
+    }
+    var runs = [];
+    for (y = 0; y < H; y++) {
+      if (rowFrac[y] > 0.18) {
+        var g = runs[runs.length - 1];
+        if (g && y - g[g.length - 1] <= 2) g.push(y); else runs.push([y]);
+      }
+    }
+    var lines = runs.map(function (g) { return Math.round((g[0] + g[g.length - 1]) / 2); });
+    var out = [];
+    for (var i = 0; i < lines.length - 1; i++) {
+      var y0 = lines[i] + 2, y1 = lines[i + 1] - 2, h = y1 - y0;
+      if (h < 22 || h > 120) continue;
+      var colFrac = new Float32Array(W);
+      for (x = 0; x < W; x++) {
+        var c = 0;
+        for (y = y0; y < y1; y++) { if (d[(y * W + x) * 4] < 205) c++; }
+        colFrac[x] = c / h;
+      }
+      var cols = [];
+      for (x = 0; x < W; x++) {
+        if (colFrac[x] > 0.5) {
+          var r = cols[cols.length - 1];
+          if (r && x - r[r.length - 1] <= 2) r.push(x); else cols.push([x]);
+        }
+      }
+      var centers = cols.map(function (r) { return (r[0] + r[r.length - 1]) / 2; });
+      if (centers.length < 3) continue;
+      var gaps = [];
+      for (var k = 1; k < centers.length; k++) gaps.push(centers[k] - centers[k - 1]);
+      var med = gaps.slice().sort(function (a, b) { return a - b; })[Math.floor(gaps.length / 2)];
+      var blocks = [], cur = [centers[0]];
+      for (var k2 = 1; k2 < centers.length; k2++) {
+        if (centers[k2] - centers[k2 - 1] > med * 1.8) { blocks.push(cur); cur = [centers[k2]]; }
+        else cur.push(centers[k2]);
+      }
+      blocks.push(cur);
+      out.push({
+        y0: y0, y1: y1,
+        blocks: blocks.map(function (bl) {
+          return { x0: bl[0], x1: bl[bl.length - 1], cells: bl.length - 1, pitch: (bl[bl.length - 1] - bl[0]) / Math.max(1, bl.length - 1), rules: bl.slice() };
+        })
+      });
+    }
+    src._rowBands = out;
+    return out;
+  }
+
+  /* read one printed row from its own cells, magnified, with several crops inside
+     the cell; a read is accepted only when more than one crop returns it */
+  /* the ink inside a region: the crop is built from this, so no digit is clipped */
+  function inkBox(src, x0, x1, y0, y1) {
+    x0 = Math.max(0, Math.floor(x0)); y0 = Math.max(0, Math.floor(y0));
+    x1 = Math.min(src.width, Math.ceil(x1)); y1 = Math.min(src.height, Math.ceil(y1));
+    var w = x1 - x0, h = y1 - y0;
+    if (w < 4 || h < 4) return null;
+    var d = src.getContext('2d').getImageData(x0, y0, w, h).data;
+    var minx = 1e9, maxx = -1, miny = 1e9, maxy = -1;
+    for (var yy = 0; yy < h; yy++) {
+      for (var xx = 0; xx < w; xx++) {
+        if (d[(yy * w + xx) * 4] < 150) {
+          if (xx < minx) minx = xx; if (xx > maxx) maxx = xx;
+          if (yy < miny) miny = yy; if (yy > maxy) maxy = yy;
+        }
+      }
+    }
+    if (maxx < 0) return null;
+    // a taller window can reach the line above; keep the run of rows that carries
+    // the most ink, which is the digit itself
+    var rowInk = new Float32Array(h);
+    for (yy = 0; yy < h; yy++) {
+      var cnt = 0;
+      for (xx = minx; xx <= maxx; xx++) { if (d[(yy * w + xx) * 4] < 150) cnt++; }
+      rowInk[yy] = cnt;
+    }
+    var bestA = -1, bestB = -1, bestSum = -1, runA = -1;
+    for (yy = 0; yy <= h; yy++) {
+      if (yy < h && rowInk[yy] > 0) { if (runA < 0) runA = yy; }
+      else if (runA >= 0) {
+        var sum = 0;
+        for (var t2 = runA; t2 < yy; t2++) sum += rowInk[t2];
+        if (sum > bestSum) { bestSum = sum; bestA = runA; bestB = yy - 1; }
+        runA = -1;
+      }
+    }
+    if (bestA >= 0) { miny = bestA; maxy = bestB; }
+    return { x0: x0 + minx, x1: x0 + maxx, y0: y0 + miny, y1: y0 + maxy };
+  }
+
+  async function readRowCells(src, band, block, count, whitelist, scale) {
+    if (!block || !band) return { text: '', conf: 0 };
+    // the cells give the column; the ink inside them gives the exact crop, stepped
+    // in from the outer rules so a border never reads as a digit
+    var ib = inkBox(src, block.x0 + block.pitch * 0.18, block.x1 - block.pitch * 0.18, band.y0 - 8, band.y1 + 8);
+    if (!ib) return { text: '', conf: 0, votes: {}, n: 0 };
+    var x0 = ib.x0 - 3, x1 = ib.x1 + 3;
+    var h = ib.y1 - ib.y0;
+    var vars = [[0.02, 0.98], [0.02, 0.8], [0.12, 0.98], [0.12, 0.8]];
+    var baseY0 = ib.y0 - h * 0.12;
+    var reads = [];
+    for (var vi = 0; vi < vars.length; vi++) {
+      var row = { x0: x0, x1: x1, y0: baseY0 + h * vars[vi][0], y1: baseY0 + h * vars[vi][1] + h * 0.15 };
+      var cv = cropFrom(src, row, 1, scale || 8);
+      if (!cv) continue;
+      cv._params = { whitelist: whitelist };
+      var t = String(await ocrCanvas(cv, null, '7') || '').replace(/[^0-9A-Za-z]/g, '');
+      if (t) reads.push(t);
+    }
+    var tally = {};
+    reads.forEach(function (r) { tally[r] = (tally[r] || 0) + 1; });
+    var best = '', bestN = 0;
+    Object.keys(tally).forEach(function (r) {
+      var good = r.length === count;
+      var bestGood = best.length === count;
+      if (tally[r] > bestN || (tally[r] === bestN && good && !bestGood)) { best = r; bestN = tally[r]; }
+    });
+    return { text: best, conf: bestN >= 2 ? 0.95 : (bestN === 1 ? 0.6 : 0), votes: tally, n: reads.length };
+  }
+
+  /* One character per printed cell. Each cell is cropped on its own from both the
+     prepared image and the untouched one, magnified hard, and read as a single
+     character; a cell counts only when more than one of those reads agree. That is
+     what stops a 4 turning into a 6 and an L into a 1. */
+  /* the columns of ink inside a row: each printed character is its own run */
+  function inkColumns(src, x0, x1, y0, y1, gapMax) {
+    var gm = gapMax || 2;
+    x0 = Math.max(0, Math.floor(x0)); y0 = Math.max(0, Math.floor(y0));
+    x1 = Math.min(src.width, Math.ceil(x1)); y1 = Math.min(src.height, Math.ceil(y1));
+    var w = x1 - x0, h = y1 - y0;
+    if (w < 6 || h < 6) return [];
+    var d = src.getContext('2d').getImageData(x0, y0, w, h).data;
+    var col = new Float32Array(w);
+    for (var x = 0; x < w; x++) {
+      var n = 0;
+      for (var y = 0; y < h; y++) { if (d[(y * w + x) * 4] < 160) n++; }
+      col[x] = n / h;
+    }
+    var runs = [];
+    for (x = 0; x < w; x++) {
+      if (col[x] > 0.04) {
+        var g = runs[runs.length - 1];
+        if (g && x - g[g.length - 1] <= gm) g.push(x); else runs.push([x]);
+      }
+    }
+    return runs.map(function (g) { return { x0: x0 + g[0], x1: x0 + g[g.length - 1], w: g[g.length - 1] - g[0] + 1 }; });
+  }
+
+  /* One character per printed character: the columns of ink inside the row give the
+     characters, each one is cropped on its own from the prepared image and the
+     untouched one, magnified hard, and read as a single character. A character
+     counts only when more than one of those reads agree, which is what stops a 4
+     turning into a 6 and an L into a 1. */
+  async function readCellsOneByOne(raw, band, block, count, whitelist, scale, whitelists) {
+    if (!block || !band || !count) return { text: '', conf: 0, per: [] };
+    var prep = raw._prepCanvas || null;
+    var kx = prep ? prep.width / raw.width : 1, ky = prep ? prep.height / raw.height : 1;
+    var pitch = block.pitch;
+    // on the wide short-address row the printed cells are the box itself, so the
+    // search stays inside the rules and never reaches the label line above
+    var y0 = pitch > 60 ? band.y0 + 2 : band.y0 - 18;
+    var y1 = pitch > 60 ? band.y1 - 2 : band.y1 + 8;
+    // the printed cells give one slot per character, in order; on the wide short
+    // address row the characters are far apart, so the ink runs themselves are the
+    // more exact slots
+    var cells = [];
+    // the printed rules themselves give the cell boundaries, in order; dividing the
+    // row into equal parts drifts when the cells are not exactly equal
+    for (var c2 = 0; c2 < count; c2++) cells.push({ x0: block.x0 + pitch * c2, x1: block.x0 + pitch * (c2 + 1), w: pitch });
+    var per = [];
+    for (var i = 0; i < cells.length; i++) {
+      var cl = cells[i];
+      var wl = (whitelists && whitelists[i]) ? whitelists[i] : whitelist;
+      var pad = Math.max(2, cl.w * 0.12);
+      var reads = [];
+      var sources = [[raw, 1, 1]];
+      if (prep) sources.push([prep, kx, ky]);
+      for (var si = 0; si < sources.length; si++) {
+        var src = sources[si][0], sx = sources[si][1], sy = sources[si][2];
+        var ib = inkBox(src, (cl.x0 - pad) * sx, (cl.x1 + pad) * sx, y0 * sy, y1 * sy);
+        if (!ib) ib = { x0: (cl.x0 - pad) * sx, x1: (cl.x1 + pad) * sx, y0: y0 * sy, y1: y1 * sy };
+        var cw = ib.x1 - ib.x0, ch = ib.y1 - ib.y0;
+        var vars = [[0.0, 1.0], [-0.1, 1.1], [0.08, 1.18]];
+        for (var vi = 0; vi < vars.length; vi++) {
+          var row = { x0: ib.x0 - 2, x1: ib.x1 + 2, y0: ib.y0 + ch * vars[vi][0] - 2, y1: ib.y1 + ch * vars[vi][1] + 2 };
+          var cv = cropFrom(src, row, 1, scale || 10);
+          if (!cv) continue;
+          cv._params = { whitelist: wl };
+          var t = String(await ocrCanvas(cv, null, '10') || '').replace(/[^0-9A-Za-z]/g, '');
+          if (t.length === 1) reads.push(t);
+        }
+      }
+      var tally = {}, best = '', bestN = 0;
+      var count2 = function () {
+        tally = {}; best = ''; bestN = 0;
+        reads.forEach(function (r) { tally[r] = (tally[r] || 0) + 1; });
+        Object.keys(tally).forEach(function (r) { if (tally[r] > bestN) { best = r; bestN = tally[r]; } });
+      };
+      count2();
+      // one crop alone is not agreement; a cell that came back thin is read again
+      // with more crops before it is allowed to count
+      if (bestN < 2) {
+        for (var s2 = 0; s2 < sources.length; s2++) {
+          var src2 = sources[s2][0], sx2 = sources[s2][1], sy2 = sources[s2][2];
+          var ib2 = inkBox(src2, (cl.x0 - pad) * sx2, (cl.x1 + pad) * sx2, y0 * sy2, y1 * sy2);
+          if (!ib2) continue;
+          var ch2 = ib2.y1 - ib2.y0;
+          var more = [[0.04, 1.04], [-0.05, 1.05], [0.1, 1.24]];
+          for (var v2 = 0; v2 < more.length; v2++) {
+            var r2 = { x0: ib2.x0 - 2, x1: ib2.x1 + 2, y0: ib2.y0 + ch2 * more[v2][0] - 2, y1: ib2.y1 + ch2 * more[v2][1] + 2 };
+            var cv2 = cropFrom(src2, r2, 1, scale || 10);
+            if (!cv2) continue;
+            cv2._params = { whitelist: wl };
+            var t2 = String(await ocrCanvas(cv2, null, '10') || '').replace(/[^0-9A-Za-z]/g, '');
+            if (t2.length === 1) reads.push(t2);
+          }
+        }
+        count2();
+      }
+      per.push({ ch: best, votes: tally, n: reads.length });
+    }
+    var okAll = per.length === count && per.every(function (p2) { return p2.ch && (p2.votes[p2.ch] || 0) >= 2; });
+    var text = per.map(function (p2) { return p2.ch || '?'; }).join('');
+    return { text: okAll ? text : '', conf: okAll ? 0.95 : 0, per: per, raw: text };
+  }
+
+  /* the address proof's numeric fields and short address, located by cell count */
+  async function geoFields(raw) {
+    var bands = rowBands(raw);
+    if (!bands.length) return {};
+    var out = {};
+    var four = [], five = [], eight = [];
+    bands.forEach(function (bd) {
+      bd.blocks.forEach(function (bl) {
+        if (bl.cells === 4 && bl.pitch > 30 && bl.pitch < 60) four.push({ band: bd, block: bl });
+        if (bl.cells === 5) five.push({ band: bd, block: bl });
+        if (bl.cells === 8) eight.push({ band: bd, block: bl });
+      });
+    });
+    var byY = function (a, b) { return a.band.y0 - b.band.y0; };
+    four.sort(byY); five.sort(byY); eight.sort(byY);
+    // the left column is the one the labels sit beside; keep the leftmost block per row
+    var dedupe = function (arr) {
+      var seen = {}, out2 = [];
+      arr.forEach(function (o) { var k = Math.round(o.band.y0 / 6); if (!seen[k]) { seen[k] = 1; out2.push(o); } });
+      return out2;
+    };
+    four = dedupe(four); five = dedupe(five); eight = dedupe(eight);
+    var r;
+    if (four[0]) { r = await readCellsOneByOne(raw, four[0].band, four[0].block, 4, '0123456789', 10); out.buildingNumber = r; }
+    if (four[1]) { r = await readCellsOneByOne(raw, four[1].band, four[1].block, 4, '0123456789', 10); out.secondaryNumber = r; }
+    if (five[0]) { r = await readCellsOneByOne(raw, five[0].band, five[0].block, 5, '0123456789', 10); out.postalCode = r; }
+    if (eight[0]) {
+      var bl = eight[0].block, bd = eight[0].band;
+      // four letters then four digits, each cell read with its own alphabet
+      var wls = ['ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'ABCDEFGHIJKLMNOPQRSTUVWXYZ',
+        '0123456789', '0123456789', '0123456789', '0123456789'];
+      out.shortAddress = await readCellsOneByOne(raw, bd, bl, 8, null, 10, wls);
+    }
+    return out;
+  }
 
   async function positionalRead(src, raw, words, onStage) {
     var c0 = cfg();
@@ -658,8 +961,18 @@
     var warnings = [];
     var threshold = c0.confidence.threshold;
     var keys = Object.keys(labels);
+    var geo = {};
+    try { geo = await geoFields(raw); } catch (e) { geo = {}; }
     for (var i = 0; i < keys.length; i++) {
       var key = keys[i];
+      if (geo[key] && geo[key].conf >= 0.9) {
+        var gv = geo[key].text;
+        var okLen = (lengths[key] ? gv.length === lengths[key] : true) && (key !== 'shortAddress' || /^[A-Z]{4}\d{4}$/.test(gv));
+        if (okLen) {
+          out.push({ scope: 'branch', key: key, label: { city: 'المدينة', district: 'الحي', street: 'اسم الشارع', buildingNumber: 'رقم المبنى', secondaryNumber: 'الرقم الفرعي', postalCode: 'الرمز البريدي', shortAddress: 'العنوان المختصر' }[key], value: gv, source: 'إثبات العنوان الوطني — قراءة الخانات', confidence: 'ocr', ocr: true, conf: 0.95, lowConf: false });
+          continue;
+        }
+      }
       var band = bandForLabel(bands, labels[key]);
       if (!band) continue;
       if (key === 'shortAddress') {
@@ -696,20 +1009,53 @@
         continue;
       }
       if (key === 'city' || key === 'district' || key === 'street') {
-        var ar = band.words.filter(function (w) { return /[\u0600-\u06FF]/.test(w.text); });
-        var val = ar.map(function (w) { return w.text; }).join(' ').trim();
-        var valClean = String(val).replace(/[\u200b-\u200f\u061c\u202a-\u202e\u2066-\u2069\ufeff]/g, '').trim();
-        var allLabels = cfg().labels || [];
-        var looksLabel = function (x) {
-          if (/الرقم|الفرعي|الشارع|المبنى|المدينة|الحي|البريدي|المختصر|الاسم/.test(x)) return true;
-          for (var li = 0; li < allLabels.length; li++) {
-            if (allLabels[li] === x || ('ا' + x) === allLabels[li] || ('ال' + x) === allLabels[li]) return true;
+        // The form prints these bilingually: the Latin value and the Arabic value on
+        // the same printed line. The Latin line reads clean, so the Arabic is taken
+        // from the line that carries both, and only from the untouched image, which
+        // reads the Arabic far better than the prepared one.
+        var idxB = -1;
+        for (var ib2 = 0; ib2 < bands.length; ib2++) if (bands[ib2] === band) { idxB = ib2; break; }
+        var found = null;
+        // start on the line below the label: the label line carries the Arabic label,
+        // not the value
+        for (var bi2 = idxB + 1; bi2 <= idxB + 2 && bi2 < bands.length && !found; bi2++) {
+          var bd2 = bands[bi2];
+          var lat = bd2.words.filter(function (w) { return /[A-Za-z]{3,}/.test(String(w.text)); });
+          var arw = bd2.words.filter(function (w) { return /[\u0600-\u06FF]{2,}/.test(String(w.text)); });
+          if (lat.length && arw.length) found = { lat: lat, ar: arw, raw: src === raw };
+        }
+        if (found && found.raw) {
+          var allLabels2 = (cfg().labels || []).concat(['الحي', 'الشارع', 'الرقم', 'الفرعي', 'المبنى', 'المدينة', 'البريدي', 'المختصر', 'المملكة', 'العربية', 'السعودية']);
+          var clean2 = function (t) {
+            return String(t).replace(/[\u200b-\u200f\u061c\u202a-\u202e\u2066-\u2069\ufeff]/g, '').replace(/[^\u0600-\u06FF\s]/g, '').replace(/\s+/g, ' ').trim();
+          };
+          var isLabel2 = function (t) {
+            for (var li2 = 0; li2 < allLabels2.length; li2++) {
+              if (t === allLabels2[li2] || ('ال' + t) === allLabels2[li2] || ('ا' + t) === allLabels2[li2]) return true;
+            }
+            return false;
+          };
+          var rawVals = found.ar.map(function (w) { return clean2(w.text); }).filter(function (t) { return t && t.length >= 2; });
+          var hasValue = rawVals.some(function (t) { return !isLabel2(t); });
+          // a label word can also be part of the value (حي القدس), so the label is
+          // only dropped when the line holds nothing but labels
+          var arVals = hasValue ? rawVals.slice(0, 4) : [];
+          // a district or a street is more than one word; a single word there is a
+          // fragment of the line, so it stays empty rather than half-right
+          if (arVals.length && (key === 'city' || arVals.length >= 2)) {
+            // the line is printed right to left and the reader returns it left to
+            // right, so the words come back in reverse order
+            var val2 = arVals.reverse().join(' ').trim();
+            var latTxt = found.lat.map(function (w) { return w.text; }).join(' ');
+            out.push({
+              scope: 'branch', key: key,
+              label: { city: 'المدينة', district: 'الحي', street: 'اسم الشارع' }[key],
+              value: val2, source: 'إثبات العنوان الوطني — السطر ثنائي اللغة (' + latTxt.slice(0, 40) + ')',
+              confidence: 'ocr', ocr: true, conf: 0.9, lowConf: false
+            });
           }
-          return false;
-        };
-        if (valClean && valClean.length > 2 && !looksLabel(valClean)) { val = valClean;
-          var cc = ar.reduce(function (n, w) { return n + w.confidence; }, 0) / Math.max(1, ar.length) / 100;
-          out.push({ scope: 'branch', key: key, label: { city: 'المدينة', district: 'الحي', street: 'اسم الشارع' }[key], value: val, source: 'إثبات العنوان الوطني', confidence: 'ocr', ocr: true, conf: Math.round(cc * 100) / 100, lowConf: cc < threshold });
+        } else if (found && !found.raw) {
+          warnings.push(key + ': لم نصل إلى قراءة مؤكدة — راجعه من المستند.');
         }
         continue;
       }
@@ -718,6 +1064,38 @@
       var near = bandsNearLabel(bands, labels[key], 2);
       for (var nb = 0; nb < near.length && !boxes.length; nb++) boxes = valueClusters(near[nb]);
       if (!boxes.length) boxes = valueClusters(band);
+      // On this form the label sits on its own line and the printed value is one or
+      // two lines below it, so the fixed band window can miss it. Fallback: take the
+      // label's own word, then the nearest line of digits under it that sits in the
+      // same column, and read that line.
+      if (!boxes.length && words && words.length) {
+        var lw = null;
+        var aliases = labels[key] || [];
+        for (var ai = 0; ai < aliases.length && !lw; ai++) {
+          var head = String(aliases[ai]).split(/\s+/)[0].toLowerCase();
+          for (var wi = 0; wi < words.length; wi++) {
+            var wt = String(words[wi].text || '').replace(/[^A-Za-z\u0600-\u06FF]/g, '').toLowerCase();
+            if (wt && wt.indexOf(head) === 0) { lw = words[wi]; break; }
+          }
+        }
+        if (lw && lw.bbox) {
+          var lh = Math.max(6, lw.bbox.y1 - lw.bbox.y0);
+          var cands = words.filter(function (w) {
+            return /^\d{2,}$/.test(String(w.text || '').trim()) && w.bbox &&
+              w.bbox.y0 > lw.bbox.y1 - 2 && w.bbox.y0 < lw.bbox.y1 + lh * 3.5 &&
+              w.bbox.x0 > lw.bbox.x0 - 60 && w.bbox.x0 < lw.bbox.x0 + lw.bbox.x1 - lw.bbox.x0 + 500;
+          }).sort(function (a, b) { return a.bbox.y0 - b.bbox.y0; });
+          if (cands.length) {
+            var fy = cands[0].bbox.y0;
+            var sameRow = cands.filter(function (w) { return Math.abs(w.bbox.y0 - fy) < lh; });
+            var bx0 = Math.min.apply(null, sameRow.map(function (w) { return w.bbox.x0; }));
+            var bx1 = Math.max.apply(null, sameRow.map(function (w) { return w.bbox.x1; }));
+            var by0 = Math.min.apply(null, sameRow.map(function (w) { return w.bbox.y0; }));
+            var by1 = Math.max.apply(null, sameRow.map(function (w) { return w.bbox.y1; }));
+            boxes = [{ text: sameRow.map(function (w) { return String(w.text).replace(/\D/g, ''); }).join(''), conf: sameRow.map(function (w) { return w.confidence; }), box: { x0: bx0, y0: by0, x1: bx1, y1: by1 } }];
+          }
+        }
+      }
       var reads = [];
       boxes.forEach(function (c) {
         if (c.text.length === need) reads.push({ text: c.text, conf: c.conf.reduce(function (n, v) { return n + v; }, 0) / c.conf.length / 100, from: 'page' });
@@ -729,6 +1107,10 @@
         var cellRes = await cellRead(raw || src, boxes[bi].box, need, c0.ocr.digitWhitelist, 8, 0.1, kk);
         if (cellRes.text.length === need) reads.push({ text: cellRes.text, conf: cellRes.conf, from: 'row' });
       }
+      // a magnified row read that agrees across crops is stronger evidence than a
+      // whole-page word: on this form the page pass turns a 4 into a 6
+      var strong = reads.filter(function (r) { return r.from === 'row' && r.conf >= 0.9; });
+      if (strong.length) reads = strong;
       var uniq = [];
       var votes = {};
       reads.forEach(function (r) {
@@ -1019,9 +1401,11 @@
         }
         var canvas = norm ? norm.canvas : await toCanvas(file, 2200);
         var prepared = canvas;
+        if (canvas) canvas._prepCanvas = null;
         if (window.ZPRE && canvas) {
           try { prepared = window.ZPRE.run(canvas, cfg().preprocess); } catch (e) { prepared = canvas; }
           if (prepared && prepared._steps) doc.prep = prepared._steps.join(' · ');
+          if (canvas && prepared && prepared !== canvas) canvas._prepCanvas = prepared;
         }
         var passes = [];
         var wordSets = [];
@@ -1117,5 +1501,5 @@
     return doc;
   }
 
-  window.ZEXTRACT = { readDoc: readDoc, pdfFor: function (id) { return memPdfs[id] || null; }, _imgToPdf: imageToPdf, _pdfCanvas: pdfCanvasFromBytes, prewarm: prewarm, TYPE_LABEL: TYPE_LABEL, _pos: positionalRead, _cells: findCells, _bands: bandsFromWords, _clusters: valueClusters, _crop: cropFrom, _ocr: ocrCanvas, _prep: function (c, o) { return window.ZPRE.run(c, o); }, _canvas: toCanvas, _cfg: cfg, _lastWords: function () { return lastWords; } };
+  window.ZEXTRACT = { readDoc: readDoc, pdfFor: function (id) { return memPdfs[id] || null; }, _imgToPdf: imageToPdf, _pdfCanvas: pdfCanvasFromBytes, prewarm: prewarm, TYPE_LABEL: TYPE_LABEL, _pos: positionalRead, _cells: findCells, _bands: bandsFromWords, _clusters: valueClusters, _crop: cropFrom, _ocr: ocrCanvas, _geo: geoFields, _rowBands: rowBands, _prep: function (c, o) { return window.ZPRE.run(c, o); }, _canvas: toCanvas, _cfg: cfg, _lastWords: function () { return lastWords; } };
 })();
