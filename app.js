@@ -88,7 +88,15 @@
       var badge;
       if (q.status === 'reading') {
         var label = STAGE_TEXT[q.stage] || 'جارٍ القراءة';
-        badge = '<span class="pill neutral"><span class="spinner"></span>' + esc(label) + (q.pct ? ' ' + q.pct + '%' : '') + '</span>';
+        if (q.stage === 'download') {
+          // the reader is ~12 MB and is kept on the device after the first time, so
+          // say that plainly and show the seconds ticking instead of a stuck percent
+          var secs = Math.max(0, Math.round((Date.now() - (q.startedAt || Date.now())) / 1000));
+          badge = '<span class="pill neutral"><span class="spinner"></span>' + esc(label) +
+            ' <span data-q-elapsed="' + q.id + '">' + secs + 'ث</span> · أول مرة فقط</span>';
+        } else {
+          badge = '<span class="pill neutral"><span class="spinner"></span>' + esc(label) + (q.pct ? ' ' + q.pct + '%' : '') + '</span>';
+        }
       } else if (q.status === 'failed') {
         badge = '<span class="pill err">تعذرت القراءة</span>';
       } else {
@@ -103,6 +111,20 @@
         '</div>';
     }).join('') + '</div>';
   }
+  var qTicker = null;
+  function queueTicker() {
+    var anyDownload = queue.some(function (q) { return q.status === 'reading' && q.stage === 'download'; });
+    if (anyDownload && !qTicker) {
+      qTicker = setInterval(function () {
+        var live = queue.filter(function (q) { return q.status === 'reading' && q.stage === 'download'; });
+        if (!live.length) { clearInterval(qTicker); qTicker = null; return; }
+        live.forEach(function (q) {
+          var el = document.querySelector('[data-q-elapsed="' + q.id + '"]');
+          if (el) el.textContent = Math.max(0, Math.round((Date.now() - (q.startedAt || Date.now())) / 1000)) + 'ث';
+        });
+      }, 1000);
+    }
+  }
   function paintQueue() {
     var el = document.getElementById('doc-queue');
     var html = queueHtml();
@@ -113,6 +135,7 @@
     }
     var q = document.getElementById('doc-queue');
     if (q && window.ZI18N) window.ZI18N.apply(q);
+    queueTicker();
   }
 
   function docCards(co) {
@@ -374,7 +397,7 @@
         : 'أضف شهادة السجل التجاري وشهادة الضريبة وإثبات العنوان الوطني، أو صور شاشات فودكس. تُقرأ كل قيمة من المستند نفسه، عربي وإنجليزي، وتراجعها قبل التنزيل.') + '</p>' +
     '</section>';
 
-    var docsAll = (co.docs || []).length;
+    var docsAll = (co.docs || []).length + queue.length;
     var docsReady = (co.docs || []).filter(function (d) { return d.status !== 'failed'; }).length;
     var bar = '<div class="actionbar"><div class="actionbar-inner">' +
       '<span class="count">' + docsReady + (isEn ? ' of ' + docsAll + ' ready' : ' من ' + docsAll + ' جاهزة') + '</span>' +
@@ -634,7 +657,7 @@
     queue = list.map(function (f) {
       return {
         id: 'q' + (++qseq), file: f, name: f.name, size: f.size,
-        status: 'reading', stage: '', pct: 0, note: ''
+        status: 'reading', stage: '', pct: 0, note: '', startedAt: Date.now()
       };
     });
     paintQueue();
