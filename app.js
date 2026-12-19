@@ -397,7 +397,7 @@
         : 'أضف شهادة السجل التجاري وشهادة الضريبة وإثبات العنوان الوطني، أو صور شاشات فودكس. تُقرأ كل قيمة من المستند نفسه، عربي وإنجليزي، وتراجعها قبل التنزيل.') + '</p>' +
     '</section>';
 
-    var docsAll = (co.docs || []).length + queue.length;
+    var docsAll = (co.docs || []).length + queue.filter(function (q) { return q.status === 'reading'; }).length;
     var docsReady = (co.docs || []).filter(function (d) { return d.status !== 'failed'; }).length;
     var bar = '<div class="actionbar"><div class="actionbar-inner">' +
       '<span class="count">' + docsReady + (isEn ? ' of ' + docsAll + ' ready' : ' من ' + docsAll + ' جاهزة') + '</span>' +
