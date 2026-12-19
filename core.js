@@ -12,9 +12,6 @@
 
   var GENERAL_FIELDS = [
     { k: 'workName', label: 'اسم العمل', type: 'text' },
-    { k: 'accountNumber', label: 'رقم الحساب', type: 'text', ltr: true },
-    { k: 'companyCategory', label: 'تصنيف الشركة', type: 'text' },
-    { k: 'secondaryCategory', label: 'التصنيف الثانوي', type: 'text' },
     { k: 'taxRegName', label: 'اسم التسجيل الضريبي', type: 'text' },
     { k: 'crNumber', label: 'رقم السجل التجاري', type: 'cr', ltr: true },
     { k: 'vatNumber', label: 'الرقم الضريبي', type: 'vat', ltr: true },

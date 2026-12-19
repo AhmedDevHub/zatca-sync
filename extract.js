@@ -809,7 +809,6 @@
         if (key === 'vatNumber' && !near('الضريبي|VAT|Tax\\s*Registration')) return;
         if (key === 'postalCode' && !near('الرمز\\s*البريدي|Postal')) return;
         if (key === 'shortAddress' && !near('العنوان\\s*المختصر|Short\\s*Address')) return;
-        if (key === 'accountNumber' && !near('رقم\\s*الحساب|Account')) return;
       }
       var conf = opts.ocr ? valueConf(value, opts.words) : cfg().confidence.textLayer;
       for (var i = 0; i < out.length; i++) {
@@ -873,7 +872,6 @@
         if (post) add('branch', 'postalCode', 'الرمز البريدي', post, TYPE_LABEL[type] + ' — عنوان المكلف', 'medium');
         add('branch', 'address', 'العنوان', addrLine, TYPE_LABEL[type] + ' — عنوان المكلف', 'medium');
       }
-      if (ocrAccount) add('general', 'accountNumber', 'رقم الحساب', ocrAccount, TYPE_LABEL[type] + ' — من الصورة', 'medium');
     }
     if (type === 'cr' || type === 'any') {
       add('general', 'crNumber', 'رقم السجل التجاري', ten, 'شهادة السجل التجاري — الرقم الوطني الموحد', 'high');
@@ -1089,6 +1087,15 @@
           doc.typeLabel = TYPE_LABEL[doc.type];
           doc.candidates = merged;
           doc.text = norm(txt).slice(0, 4000);
+          if (doc.type === 'address') {
+            // one national address per document: if the page repeats the address block
+            // we say so instead of picking one at random
+            var postalHits = (String(txt).match(/Postal\s*Code/gi) || []).length;
+            var cityHits = (String(txt).match(/\bCity\b/g) || []).length;
+            if (postalHits > 1 || cityHits > 1) {
+              doc.warnings = (doc.warnings || []).concat(['هذا المستند يحمل أكثر من عنوان. أُنشئ فرع واحد منه — ارفع كل عنوان في ملف منفصل ليأخذ فرعه.']);
+            }
+          }
           if (!doc.candidates.length) {
             doc.status = 'empty';
             doc.message = 'قرأنا الصورة لكن لم نجد قيمًا نعرفها. انسخها يدويًا من الصورة.';

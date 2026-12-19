@@ -504,9 +504,9 @@
      point of the tool is that a confident read needs no press. Below the threshold
      it stays a yellow suggestion with its accept control. Every auto-filled field
      keeps its source and score so he can still see where it came from. */
-  function ensureBranchFor(co) {
-    if (co.branches && co.branches.length) return co.branches[0];
-    var nb = S.emptyBranch((window.ZI18N && ZI18N.lang() === 'en' ? 'Branch ' : 'فرع ') + 1, 'B01');
+  function newBranchFor(co) {
+    var n = (co.branches || []).length + 1;
+    var nb = S.emptyBranch((window.ZI18N && ZI18N.lang() === 'en' ? 'Branch ' : 'فرع ') + n, 'B' + String(n).padStart(2, '0'));
     nb.taxGroup = 'ضريبة القيمة المضافه';
     nb.branchTaxRegName = co.general.taxRegName || '';
     nb.branchVatNumber = co.general.vatNumber || '';
@@ -519,6 +519,31 @@
     if (nb.crNumber) nb.sources.crNumber = { text: 'من بيانات الشركة' };
     co.branches = co.branches || [];
     co.branches.push(nb);
+    return nb;
+  }
+
+  /* Which branch a document fills. A national address document claims a branch of
+     its own, in the order it was dropped, and is remembered on the branch so a
+     second address never lands in the same one. Other documents (a VAT or CR
+     certificate) fill the first branch, creating it if there is none. */
+  function branchForDoc(co, doc) {
+    if (doc.branchId) {
+      var known = S.branch(co, doc.branchId);
+      if (known) return known;
+    }
+    if (doc.type === 'address') {
+      var free = (co.branches || []).filter(function (b) { return !b.claimDocId; })[0];
+      if (!free) free = newBranchFor(co);
+      free.claimDocId = doc.id;
+      doc.branchId = free.id;
+      return free;
+    }
+    if (co.branches && co.branches.length) {
+      doc.branchId = co.branches[0].id;
+      return co.branches[0];
+    }
+    var nb = newBranchFor(co);
+    doc.branchId = nb.id;
     return nb;
   }
 
@@ -538,7 +563,7 @@
         co.sources[c.key] = src;
         if (c.key === 'addressHint') delete co.general.addressHint;
       } else {
-        var t = ensureBranchFor(co);
+        var t = branchForDoc(co, doc);
         t[c.key] = c.value;
         t.sources = t.sources || {};
         t.sources[c.key] = src;
