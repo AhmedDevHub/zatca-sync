@@ -655,11 +655,15 @@
       if (doc.status !== 'failed') autoApply(co, doc);
       item.status = doc.status === 'failed' ? 'failed' : 'done';
       item.note = doc.status === 'failed' ? '' : ((doc.candidates || []).length + ' قيمة');
+      // the row and the bottom-bar count must follow the document the moment it lands,
+      // not at the next unrelated repaint
+      paintQueue();
       S.touch(co);
     } catch (e) {
       timer.cancel();
       item.status = 'failed';
       item.note = '';
+      paintQueue();
     }
     paintQueue();
     render();
