@@ -411,10 +411,9 @@
         : 'أضف شهادة السجل التجاري وشهادة الضريبة وإثبات العنوان الوطني، أو صور شاشات فودكس. تُقرأ كل قيمة من المستند نفسه، عربي وإنجليزي، وتراجعها قبل التنزيل.') + '</p>' +
     '</section>';
 
-    var docsAll = (co.docs || []).length + queue.filter(function (q) { return q.status === 'reading'; }).length;
     var docsReady = (co.docs || []).filter(function (d) { return d.status !== 'failed'; }).length;
     var bar = '<div class="actionbar"><div class="actionbar-inner">' +
-      '<span class="count">' + docsReady + (isEn ? ' of ' + docsAll + ' ready' : ' من ' + docsAll + ' جاهزة') + '</span>' +
+      '<span class="count"></span>' +
       '<span class="grow"></span>' +
       '<a class="btn btn-ghost" href="#export">' + (isEn ? 'Summary' : 'الملخص') + '</a>' +
       '<button class="btn btn-primary" data-action="export"' + ((n.errs || !docsReady) ? ' disabled' : '') + '>' + icon('download', 16) + (isEn ? ' Download Excel' : ' تنزيل Excel') + '</button>' +
@@ -423,6 +422,7 @@
     var headOut = (co.docs && co.docs.length) ? head : '';
     app.innerHTML = headerHtml() + '<main class="main work">' + hero + headOut + docsBlock(co) + generalBlock(co) + branchesBlock(co) + exportBlock(co) + '</main>' + bar + footerHtml();
 
+    updateCount();
     bindDocEvents(co);
     bindBranchDrag(co);
     refreshValidation();
