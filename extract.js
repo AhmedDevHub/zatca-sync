@@ -915,6 +915,58 @@
     return { text: okAll ? text : '', conf: okAll ? 0.95 : 0, per: per, raw: text };
   }
 
+  /* The short address row: eight printed cells, four letters then four digits. Reading
+     the row whole fails because the printed rules between the cells are seen as
+     characters and the first two letters are dropped. So the cells are cut out with a
+     wide inset that leaves the rules behind, stitched back with a small gap, and read
+     as one line. Only a string that fits the Saudi shape (four letters, four digits)
+     and comes back from more than one crop is accepted. */
+  async function readShortAddressRow(raw, band, block) {
+    if (!raw || !band || !block || !block.rules || block.rules.length !== 9) return null;
+    var rules = block.rules;
+    var y0 = band.y0 + 6, y1 = band.y1 - 6;
+    var stitch = function (inset, gap, scale) {
+      var cells = [];
+      for (var i = 0; i < 8; i++) {
+        var x0 = rules[i] + inset, x1 = rules[i + 1] - inset;
+        if (x1 - x0 < 6) return null;
+        cells.push({ x0: x0, x1: x1, w: x1 - x0 });
+      }
+      var totalW = 0;
+      cells.forEach(function (c) { totalW += c.w + gap; });
+      var h = y1 - y0;
+      var cv = document.createElement('canvas');
+      cv.width = Math.round(totalW * scale);
+      cv.height = Math.round(h * scale);
+      var g = cv.getContext('2d');
+      g.imageSmoothingEnabled = false;
+      g.fillStyle = '#fff';
+      g.fillRect(0, 0, cv.width, cv.height);
+      var x = 0;
+      cells.forEach(function (c) {
+        g.drawImage(raw, c.x0, y0, c.w, h, Math.round(x * scale), 0, Math.round(c.w * scale), Math.round(h * scale));
+        x += c.w + gap;
+      });
+      return cv;
+    };
+    var configs = [
+      [22, 14, 4, '7'], [22, 14, 4, '6'], [22, 18, 4, '7'], [20, 14, 4, '7'], [24, 14, 4, '7']
+    ];
+    var votes = {};
+    for (var ci = 0; ci < configs.length; ci++) {
+      var cfg1 = configs[ci];
+      var cv1 = stitch(cfg1[0], cfg1[1], cfg1[2]);
+      if (!cv1) continue;
+      cv1._params = { whitelist: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789' };
+      var t = String(await ocrCanvas(cv1, null, cfg1[3]) || '').replace(/[^0-9A-Za-z]/g, '').toUpperCase();
+      if (/^[A-Z]{4}\d{4}$/.test(t)) votes[t] = (votes[t] || 0) + 1;
+    }
+    var best = '', bestN = 0;
+    Object.keys(votes).forEach(function (k) { if (votes[k] > bestN) { best = k; bestN = votes[k]; } });
+    if (bestN >= 2) return { text: best, conf: bestN >= 3 ? 0.95 : 0.9, votes: votes };
+    return null;
+  }
+
   /* the address proof's numeric fields and short address, located by cell count */
   async function geoFields(raw) {
     var bands = rowBands(raw);
@@ -943,10 +995,8 @@
     if (five[0]) { r = await readCellsOneByOne(raw, five[0].band, five[0].block, 5, '0123456789', 10); out.postalCode = r; }
     if (eight[0]) {
       var bl = eight[0].block, bd = eight[0].band;
-      // four letters then four digits, each cell read with its own alphabet
-      var wls = ['ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'ABCDEFGHIJKLMNOPQRSTUVWXYZ',
-        '0123456789', '0123456789', '0123456789', '0123456789'];
-      out.shortAddress = await readCellsOneByOne(raw, bd, bl, 8, null, 10, wls);
+      var sa = await readShortAddressRow(raw, bd, bl);
+      if (sa) out.shortAddress = sa;
     }
     return out;
   }
@@ -1054,8 +1104,6 @@
               confidence: 'ocr', ocr: true, conf: 0.9, lowConf: false
             });
           }
-        } else if (found && !found.raw) {
-          warnings.push(key + ': لم نصل إلى قراءة مؤكدة — راجعه من المستند.');
         }
         continue;
       }
@@ -1501,5 +1549,5 @@
     return doc;
   }
 
-  window.ZEXTRACT = { readDoc: readDoc, pdfFor: function (id) { return memPdfs[id] || null; }, _imgToPdf: imageToPdf, _pdfCanvas: pdfCanvasFromBytes, prewarm: prewarm, TYPE_LABEL: TYPE_LABEL, _pos: positionalRead, _cells: findCells, _bands: bandsFromWords, _clusters: valueClusters, _crop: cropFrom, _ocr: ocrCanvas, _geo: geoFields, _rowBands: rowBands, _prep: function (c, o) { return window.ZPRE.run(c, o); }, _canvas: toCanvas, _cfg: cfg, _lastWords: function () { return lastWords; } };
+  window.ZEXTRACT = { readDoc: readDoc, pdfFor: function (id) { return memPdfs[id] || null; }, _imgToPdf: imageToPdf, _pdfCanvas: pdfCanvasFromBytes, prewarm: prewarm, TYPE_LABEL: TYPE_LABEL, _pos: positionalRead, _cells: findCells, _bands: bandsFromWords, _clusters: valueClusters, _crop: cropFrom, _ocr: ocrCanvas, _geo: geoFields, _rowBands: rowBands, _sa: readShortAddressRow, _prep: function (c, o) { return window.ZPRE.run(c, o); }, _canvas: toCanvas, _cfg: cfg, _lastWords: function () { return lastWords; } };
 })();
