@@ -245,6 +245,9 @@
     'لا أخطاء تمنع التصدير. كل شيء سليم.': 'Nothing blocks export. Everything checks out.',
     'مثال: الرياض - حي العليا': 'For example: Riyadh - Al Olaya',
     'الرياض، حي العليا، طريق الملك فهد، 12211': 'Riyadh, Al Olaya, King Fahd Road, 12211',
+    'المدينة، الحي، الشارع، الرقم البريدي': 'City, district, street, postal code',
+    'اسم المدينة': 'City name',
+    'اسم الحي': 'District name',
     'ارفع شهادة السجل التجاري وشهادة الضريبة وإثبات العنوان الوطني أو صورة شاشة فودكس. تُقرأ داخل جهازك ولا تُرسل لأي مكان.':
       'Upload the commercial registration, the VAT certificate, the national address proof or a Foodics screen photo. They are read on your device and never sent anywhere.',
     'بيانات الشركة': 'Company data',
