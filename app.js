@@ -297,10 +297,10 @@
       '<div class="form-grid">' +
         fieldHtml({ scope: 'branch', branchId: b.id, key: 'shortAddress', label: 'العنوان المختصر', value: b.shortAddress || '', ltr: true, placeholder: 'RRAA1234', chip: statusChip(co, 'shortAddress', b.shortAddress, 'branch', b) }) +
         F('postalCode') +
-        F('address', 'العنوان', { wide: true, textarea: true, placeholder: 'الرياض، حي العليا، طريق الملك فهد، 12211' }) +
+        F('address', 'العنوان', { wide: true, textarea: true, placeholder: 'المدينة، الحي، الشارع، الرقم البريدي' }) +
         F('street') + F('buildingNumber', 'رقم المبنى', { placeholder: '1234' }) +
-        F('secondaryNumber', 'الرقم الفرعي', { placeholder: '5678' }) + F('city', 'المدينة', { placeholder: 'الرياض' }) +
-        F('district', 'الحي', { placeholder: 'حي العليا' }) +
+        F('secondaryNumber', 'الرقم الفرعي', { placeholder: '5678' }) + F('city', 'المدينة', { placeholder: 'اسم المدينة' }) +
+        F('district', 'الحي', { placeholder: 'اسم الحي' }) +
       '</div></div>';
     var extra = '<div class="section"><div class="section-head"><span class="section-num">3</span>' +
       '<div><div class="section-title">بيانات إضافية</div></div></div><div class="form-grid">' +
