@@ -632,22 +632,38 @@
   async function readOne(item, co) {
     var file = item.file;
     var isPdf = /pdf$/i.test(file.type) || /\.pdf$/i.test(file.name);
-    // a phone gets a generous but finite wait: never an endless spinner
-    var limit = isPdf ? 45000 : 120000;
-    var timer = timeoutAfter(limit);
+    // a phone gets a generous but finite wait: never an endless spinner. A first
+    // visit may still be downloading the reader (~12 MB), so the bootstrap gets its
+    // own budget: download time must never be spent against the read, which is what
+    // left a first document with every field empty.
+    var BOOT_LIMIT = 300000;
+    var READ_LIMIT = isPdf ? 45000 : 120000;
+    var WORK = { 'pdf-text': 1, 'pdf-ocr': 1, 'ocr': 1, 'extract': 1 };
+    var gate = (function () {
+      var t = null, rejectFn;
+      var p = new Promise(function (_, reject) { rejectFn = reject; });
+      return {
+        promise: p,
+        arm: function (ms) { clearTimeout(t); t = setTimeout(function () { rejectFn(new Error('timeout')); }, ms); },
+        cancel: function () { clearTimeout(t); }
+      };
+    })();
+    gate.arm(BOOT_LIMIT);
+    var working = false;
     try {
       var doc = await Promise.race([
         window.ZEXTRACT.readDoc(file, function (stage, pr) {
           if (item.status !== 'reading') return;
+          if (!working && stage && WORK[stage]) { working = true; gate.arm(READ_LIMIT); }
           var pct = Math.max(1, Math.min(99, Math.round((pr || 0) * 100)));
           var changed = (item.stage !== stage) || (item.pct !== pct);
           if (stage) item.stage = stage;
           item.pct = pct;
           if (changed) paintQueue();
         }),
-        timer
+        gate.promise
       ]);
-      timer.cancel();
+      gate.cancel();
       if (doc.preview) memPreviews[doc.id] = doc.preview;
       delete doc.preview;
       co.docs = co.docs || [];
@@ -660,7 +676,7 @@
       paintQueue();
       S.touch(co);
     } catch (e) {
-      timer.cancel();
+      gate.cancel();
       item.status = 'failed';
       item.note = '';
       paintQueue();
