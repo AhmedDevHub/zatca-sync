@@ -1,5 +1,5 @@
 /* ZATCA sync - offline shell */
-var VERSION = 'zatca-sync-8df7a7a468';
+var VERSION = 'zatca-sync-1b6f38f994';
 /* the document readers: big, immutable for a build, and needed on every scan.
    cached on first use (or warmed from the app) and then always served from here. */
 var VENDOR = [
